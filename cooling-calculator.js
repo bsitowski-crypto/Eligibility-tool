@@ -55,6 +55,8 @@
     const valid=errors.length===0;
     const deathToPrep=valid?prep-death:null;
     const alerts=[];
+    const lastCooling=timeline.filter(event=>event.key!=="death"&&event.key!=="prep").pop();
+    if(prep!==null&&lastCooling&&(lastCooling.key==="initial"||lastCooling.key.startsWith("in-"))&&lastCooling.absolute<=prep)alerts.push({code:"missing-final-out",title:"WARNING: VERIFY COOLING TIMES",detail:"The last cooling event before skin prep is an IN time. Verify that an OUT time was entered correctly and is not missing."});
     if(initialDelay>720&&deathToPrep>900)alerts.push({code:"late-cooling-and-prep",title:"Late cooling AND late prep",detail:`Initial cooling: ${formatDuration(initialDelay)}. Death to prep: ${formatDuration(deathToPrep)}. Both the 12-hour and 15-hour limits are exceeded.`});
     if(totalOut>900)alerts.push({code:"total-out",title:"Total out of cooling exceeds 15 hours",detail:`Calculated: ${formatDuration(totalOut)}.`});
     return {valid,errors,intervals,initialDelay,deathToPrep,totalOut,alerts,timeline:valid?timeline:[],totalIsPartial:!valid,finalIndex};
