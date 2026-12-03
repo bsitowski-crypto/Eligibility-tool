@@ -11,6 +11,39 @@
   const NOT_IN_COOLING_TIMEOUT_HOURS=15;
   const HOUR_MS=60*60*1000;
 
+  // Hospital and Facility Codes (2026-11-18): blue = has freezer.
+  // Per coordinator instruction, non-blue hospital entries = no morgue.
+  const BLUE_CODES=new Set("ASH BAH HRO MOR VEB PPO HEA WW1 CTL PEH SVO WFC RGE SHG SOR AGH SPO SIV EHW MWM GSO GOO SWW SRW EHS ALP MNI KSS HRC LEH GHO TPO MPH SBO FSF MSO SJP MBO SLH ITR OTH NW SWD TRD OLS TIL OHS TVH EHA OVE WAO PRP LYC WVO".split(" "));
+  const NON_BLUE_CODES=new Set("PCE BCE CHY PMI PNC CER COL CMO TAA BVT CG1 RED DPO NLC LCH PC1 SIH EOS SHN EPS ENU EGS SGU FUT OOU JIH GRH SC1 GSS HNY DBP KPO KPA ONN MTH CRO LSM CLP MKS MRO TAC MVO MTS NTA ROK PDX TGD TUA OOP WWH OER VMC PFA WIO PEA WVM PAH VPO YCE".split(" "));
+  const CODE_ALIASES={SILV:"SIV"};
+  function classifyPickup(d,record){
+    if(!d)return null;
+    const h=!!(d.hospitalSnapshot||d.referralSource),f=!!(d.funeralSnapshot||d.funeralHome);
+    const type=d.transportPickupType||(h&&!f?"h":f&&!h?"f":"");
+    if(type!=="h"||!h)return null;
+    const rec=record||d.hospitalSnapshot||{};
+    const raw=String(rec.code||"").trim().toUpperCase();
+    const code=CODE_ALIASES[raw]||raw;
+    const directory=String(rec.morgue||"").trim().toLowerCase();
+    const status=BLUE_CODES.has(code)?"yes":NON_BLUE_CODES.has(code)?"no":
+      directory==="yes"?"yes":directory==="no"?"no":"unknown";
+    return {status,code,conflict:(BLUE_CODES.has(code)&&directory==="no")||(NON_BLUE_CODES.has(code)&&directory==="yes")};
+  }
+  function applyPickupDefault(d,record){
+    if(!d)return;
+    const info=classifyPickup(d,record);
+    if(info?.status==="no"){
+      // Do not replace a user-confirmed status or relabel a manually checked box as automatic.
+      if(!d.morgueCoolingManual&&!usesNotInCoolingTimeout(d)){
+        d.notInCooling=true;
+        d.morgueCoolingAuto=true;
+      }
+    }else if(d.morgueCoolingAuto){
+      d.notInCooling=false;
+      d.morgueCoolingAuto=false;
+    }
+  }
+
   function usesNotInCoolingTimeout(donor){
     const value=donor&&donor.notInCooling;
     return value===true||value===1||value==="true";
@@ -58,6 +91,32 @@
       }
     }
 
+    function lookupHospital(d){
+      if(!d)return null;
+      try{
+        const list=dirs.hospitals||[],snap=d.hospitalSnapshot||{};
+        return list.find(x=>snap.id&&x.id===snap.id)||list.find(x=>String(x.name||"").trim().toLowerCase()===String(d.referralSource||"").trim().toLowerCase())||snap;
+      }catch{return d.hospitalSnapshot||null}
+    }
+    function renderMorgueWarning(d){
+      const wrap=document.getElementById("notInCoolingWrap");
+      if(!wrap)return;
+      let warning=document.getElementById("pickupMorgueWarning");
+      if(!warning){
+        warning=document.createElement("div");
+        warning.id="pickupMorgueWarning";
+        warning.setAttribute("role","status");
+        warning.style.cssText="border:2px solid #b91c1c;border-radius:8px;padding:9px;margin-top:8px;color:#991b1b;background:#fef2f2;font-weight:750;font-size:13px";
+        wrap.insertAdjacentElement("afterend",warning);
+      }
+      const info=classifyPickup(d,lookupHospital(d));
+      warning.hidden=!info||!(info.status==="no"||info.status==="unknown"||info.conflict);
+      warning.style.display=warning.hidden?"none":"block";
+      warning.textContent=!info?"":info.status==="no"?
+        "WARNING: Hospital does not have a morgue according to the hospital codes/directory. Verify actual cooling status. You may override Not in cooling.":
+        info.conflict?"WARNING: Hospital codes and directory disagree about morgue availability. Verify actual cooling status.":
+        "WARNING: Morgue availability is unknown. Verify actual cooling status.";
+    }
     function timeoutLabel(){
       return document.getElementById("timeout")?.previousElementSibling||null;
     }
@@ -101,6 +160,7 @@
       if(!checkbox)return;
       checkbox.checked=usesNotInCoolingTimeout(donor);
       updateLabel(checkbox.checked);
+      renderMorgueWarning(donor);
       if(typeof root.updateTiming==="function")root.updateTiming();
     }
 
@@ -134,12 +194,18 @@
 
       wrapTiming();
       wrapLoadDonor();
-      updateLabel(false);
+      root.PDXCoolingTimeout.pickupChanged=function(donor){
+        applyPickupDefault(donor,lookupHospital(donor));
+        syncFromDonor(donor);
+      };
+      syncFromDonor(currentDonor());
 
       checkbox.addEventListener("change",function(){
         const donor=currentDonor();
         if(donor){
           donor.notInCooling=this.checked;
+          donor.morgueCoolingAuto=false;
+          donor.morgueCoolingManual=true;
           persist();
         }
         updateLabel(this.checked);
@@ -158,6 +224,8 @@
   }
 
   return {
+    classifyPickup,
+    applyPickupDefault,
     NORMAL_TIMEOUT_HOURS,
     NOT_IN_COOLING_TIMEOUT_HOURS,
     usesNotInCoolingTimeout,
