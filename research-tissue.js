@@ -19,7 +19,7 @@ window.buildRecovery=function(list,restore){
  if(forced){rr.checked=true;check(id).checked=true;}
  }
  for(const id of ids){if(radio(id))attach(id,false);if(restore?.research?.includes(id)&&auth().checked)attach(id,true);}
- host.addEventListener("change",e=>{if(e.target.classList.contains("processor-radio"))sync()},{once:false});
+ host.onchange=e=>{if(e.target.classList.contains("processor-radio")){sync();snapshot();}};
  auth().addEventListener("change",()=>{if(!auth().checked)for(const id of ids)if(check(id)?.checked)clear(id);changed()});
  document.getElementById("addResearchTissue").onclick=()=>{document.getElementById("researchPicker").hidden=false};
  document.getElementById("researchAddConfirm").onclick=()=>{if(!auth().checked){alert("Verify research authorization first.");return}attach(document.getElementById("researchChoice").value,true);document.getElementById("researchPicker").hidden=true;changed()};
@@ -28,7 +28,7 @@ window.buildRecovery=function(list,restore){
 const originalGet=window.getRecovery;
 window.getRecovery=function(){const r=originalGet.apply(this,arguments);r.researchAuthorized=!!auth()?.checked;r.research=ids.filter(id=>radio(id)?.checked&&check(id)?.checked);r.selected=r.selected.filter(id=>!r.research.includes(id)||r.researchAuthorized);return r};
 const originalScreen=window.screenDonor;
-window.screenDonor=function(restore){const source=restore?cur()?.recovery:auth()?window.getRecovery():null;const base=restore||null;const result=originalScreen.call(this,base?{...base,research:source?.research||[],researchAuthorized:!!source?.researchAuthorized}:null);return result};
+window.screenDonor=function(restore){const source=restore?{...cur()?.recovery,...restore}:auth()?window.getRecovery():null;const base=restore||(source?.research?.length||source?.researchAuthorized?{...source,initialized:true}:null);const result=originalScreen.call(this,base?{...base,research:source?.research||[],researchAuthorized:!!source?.researchAuthorized}:null);return result};
 const originalPrint=window.currentPrintableGraftGroups;
 window.currentPrintableGraftGroups=function(){const groups=originalPrint.apply(this,arguments),r=window.getRecovery();groups.pfo=groups.pfo.map(n=>{for(const id of r.research){const g=G(id);if(n===g.name||n===g.name+" - "+g.processor||n===g.name+" — "+g.processor)return names[id]+" (Research)"}return n});return groups};
 })();
