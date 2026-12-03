@@ -84,7 +84,9 @@
     const input=document.getElementById("pickupLocation"),box=document.getElementById("pickupLocationSugs");
     input.addEventListener("input",()=>{input.dataset.pickupType="";suggestions()});
     input.addEventListener("focus",()=>{if(input.value.trim())suggestions()});
-    input.addEventListener("blur",()=>setTimeout(()=>box.classList.add("hidden"),180));
+    input.addEventListener("blur",()=>setTimeout(()=>{
+      if(document.activeElement!==input)box.classList.add("hidden");
+    },180));
     box.addEventListener("pointerdown",e=>{const item=e.target.closest("[data-pickup-type][data-pickup-name]");if(!item)return;e.preventDefault();selectLocation(item.dataset.pickupType,item.dataset.pickupId,item.dataset.pickupName)});
     box.addEventListener("click",e=>{const item=e.target.closest("[data-pickup-type][data-pickup-name]");if(!item)return;e.preventDefault();selectLocation(item.dataset.pickupType,item.dataset.pickupId,item.dataset.pickupName)});
     installed=true;syncFromDonor(true);
