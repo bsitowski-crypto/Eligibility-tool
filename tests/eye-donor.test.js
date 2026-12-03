@@ -35,7 +35,7 @@ test('ME blood requests are not mutated or counted toward the recovery tubes',()
 });
 function setup(){
  const nodes=new Map();
- const node=id=>{if(!nodes.has(id))nodes.set(id,{id,value:'',innerHTML:'',checked:false,children:[],listeners:{},addEventListener(type,fn){this.listeners[type]=fn},classList:{contains:()=>false,remove(){}}});return nodes.get(id)};
+ const node=id=>{if(!nodes.has(id))nodes.set(id,{id,value:'',innerHTML:'',checked:false,children:[],listeners:{},addEventListener(type,fn){this.listeners[type]=fn},classList:{contains:()=>false,remove(){},add(){}}});return nodes.get(id)};
  node('eyeDonor').value='yes_eye_bank';node('organDonor').value='no';node('oca').value='no';
  const donor={age:'',organDonor:'no',recovery:{selected:[],sides:[]}};
  const context={console,document:{getElementById:node,createElement:()=>({}),head:{appendChild(){}}},setInterval(){throw Error('Delayed installation')},clearInterval(){},cur:()=>donor,dynamic(){},screenDonor(){},updateStatus(){},updateTiming(){},staffByInitials:()=>null,save(){},getRecovery:()=>({selected:['adipose'],sides:[]})};
