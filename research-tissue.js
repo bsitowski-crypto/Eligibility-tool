@@ -31,6 +31,7 @@ const originalGet=window.getRecovery;
 window.getRecovery=function(){const r=originalGet.apply(this,arguments);r.researchAuthorized=!!auth()?.checked;r.research=ids.filter(id=>radio(id)?.checked&&check(id)?.checked);r.selected=r.selected.filter(id=>!ids.includes(id)||(r.research.includes(id)?r.researchAuthorized:reasons(id).length===0));return r};
 const originalScreen=window.screenDonor;
 window.screenDonor=function(restore){const source=restore?{...cur()?.recovery,...restore}:auth()?window.getRecovery():null;const base=restore||(source?.research?.length||source?.researchAuthorized?{...source,initialized:true}:null);const result=originalScreen.call(this,base?{...base,research:source?.research||[],researchAuthorized:!!source?.researchAuthorized}:null);return result};
+window.PDXResearchTissue={ready:true};
 const originalPrint=window.currentPrintableGraftGroups;
 window.currentPrintableGraftGroups=function(){const groups=originalPrint.apply(this,arguments),r=window.getRecovery();groups.pfo=groups.pfo.map(n=>{for(const id of r.research){const g=G(id);if(n===g.name||n===g.name+" - "+g.processor||n===g.name+" — "+g.processor)return names[id]+" (Research)"}return n});return groups};
 })();
