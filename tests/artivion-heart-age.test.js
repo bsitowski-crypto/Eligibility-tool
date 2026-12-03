@@ -18,13 +18,11 @@ test('Artivion hearts include ages 60 through 64 for both sexes and exclude 65',
     for(const age of [0,60,61,62,63,64])assert.equal(run(`eligible(G('heartArtivion'),'${sex}',${age})`),true);
     assert.equal(run(`eligible(G('heartArtivion'),'${sex}',65)`),false);
   }
-  assert.equal(run("G('heartLeMaitre').male[1]"),65);
-  assert.equal(run("G('heartLeMaitre').female[1]"),65);
 });
-test('LeMaitre hearts include 62F and age 65 for both sexes, and exclude 66',()=>{
+test('LeMaitre hearts include age 70 for both sexes and exclude 71',()=>{
   const {run}=setup();
-  for(const sex of ['male','female'])for(const age of [55,56,62,64,65,66]){
-    assert.equal(run(`eligible(G('heartLeMaitre'),'${sex}',${age})`),age<=65);
+  for(const sex of ['male','female'])for(const age of [0,55,56,62,64,65,66,69,70,71]){
+    assert.equal(run(`eligible(G('heartLeMaitre'),'${sex}',${age})`),age<=70);
   }
 });
 test('every device uses the same master despite stale, customized, disabled or malformed saved rules',()=>{

@@ -14,6 +14,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Check criteria, supplies, cultures and compatibility with saved cases
+        run: node --test tests/artivion-heart-age.test.js tests/pericardium-age.test.js tests/quick-graft-screen.test.js tests/eye-donor.test.js tests/culture-swab-rule.test.js tests/supply-rules.test.cjs
       - run: npm install --no-save playwright
       - run: npx playwright install --with-deps chromium
       - run: node tests/research-tissue.cjs
