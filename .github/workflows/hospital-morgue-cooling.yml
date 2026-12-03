@@ -1,0 +1,21 @@
+name: Hospital morgue cooling tests
+on:
+  push:
+    branches: [hospital-morgue-cooling-default]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  cooling:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/hospital-morgue-cooling.test.js
+      - run: node --check cooling-timeout.js && node --check pickup-location.js && node --check transport-location.js
+      - run: npm install --no-save playwright
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/hospital-morgue-cooling.browser.cjs

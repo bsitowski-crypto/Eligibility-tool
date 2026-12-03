@@ -10,7 +10,7 @@
   function hasFuneral(d){return !!(d?.funeralSnapshot||textVal("funeralHome"))}
   function pickupType(d){const h=hasHospital(d),f=hasFuneral(d);if(h&&!f)return "h";if(f&&!h)return "f";if(h&&f&&(d?.transportPickupType==="h"||d?.transportPickupType==="f"))return d.transportPickupType;return ""}
   function locationLabel(type,d){return type==="h"?(d?.hospitalSnapshot?.name||textVal("referralSource")||"Hospital"):(d?.funeralSnapshot?.name||textVal("funeralHome")||"Funeral Home")}
-  function savePickup(type){const d=currentDonor();if(!d)return;d.transportPickupType=type;try{save()}catch{}}
+  function savePickup(type){const d=currentDonor();if(!d)return;d.transportPickupType=type;window.PDXCoolingTimeout?.pickupChanged?.(d);try{save()}catch{}}
 
   function addStyles(){
     if(document.getElementById("transportLocationStyle"))return;
@@ -60,6 +60,7 @@
         document.getElementById("funeralSugs")?.classList.add("hidden");
       }
       const h=hasHospital(d),f=hasFuneral(d);if(h&&!f)d.transportPickupType="h";else if(f&&!h)d.transportPickupType="f";
+      window.PDXCoolingTimeout?.pickupChanged?.(d);
       try{save()}catch{}
       setTimeout(refreshSelector,0);
       return true;
