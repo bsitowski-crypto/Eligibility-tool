@@ -55,6 +55,7 @@
     const input=document.getElementById("pickupLocation");if(input){input.value=x.name||"";input.dataset.pickupType=type}
     const hint=document.getElementById("pickupLocationHint");if(hint)hint.textContent=type==="h"?"Hospital":"Funeral Home";
     const box=document.getElementById("pickupLocationSugs");if(box)box.classList.add("hidden");
+    root.PDXCoolingTimeout?.pickupChanged?.(d);
     persist();
   }
   function suggestions(){
