@@ -130,9 +130,11 @@
     persist();refreshBoard();
   }
   function archive(id){const d=allDonors().find(x=>String(x.id)===String(id));if(!d)return;d.status="archived";d.archivedAt=new Date().toISOString();persist();refreshBoard()}
-  function simplifySelect(){const s=document.getElementById("status");if(!s)return;s.innerHTML='<option value="pending">Pending</option><option value="active">Active</option><option value="complete">Complete</option>';let d=null;try{d=typeof cur==="function"?cur():null}catch{};if(d)s.value=d.status==="pending"?"pending":d.status==="complete"?"complete":"active"}
-  function replaceRestore(){window.restore=function(id){const d=allDonors().find(x=>String(x.id)===String(id));if(!d)return;d.status="active";d.archivedAt=null;persist();try{if(typeof renderArchive==="function")renderArchive()}catch{};try{renderSimpleBoard()}catch{}}}
-  function replaceUpdateStatus(){window.updateStatus=function(){let d=null;try{d=typeof cur==="function"?cur():null}catch{};if(!d)return;const el=document.getElementById("statusSummary"),s=document.getElementById("status")?.value||d.status;if(!el)return;el.className="status "+(s==="pending"?"pending":s==="complete"?"complete":"active");el.innerHTML=s==="pending"?"<strong>PENDING</strong><br>Potential donor under review.":s==="complete"?"<strong>COMPLETE</strong><br>Recovery complete. Archive after transport to the funeral home.":"<strong>ACTIVE</strong><br>Donor case is active."}}
+  function holdRestoredCase(d){if(d.status==="archived"&&d.autoArchivedAt)d.autoArchiveHoldUntil=new Date(Date.now()+24*60*60*1000).toISOString()}
+  function simplifySelect(){const s=document.getElementById("status");if(!s)return;s.innerHTML='<option value="pending">Pending</option><option value="active">Active</option><option value="complete">Complete</option><option value="archived" disabled>Archived</option>';let d=null;try{d=typeof cur==="function"?cur():null}catch{};if(d)s.value=d.status==="archived"?"archived":d.status==="pending"?"pending":d.status==="complete"?"complete":"active"}
+  window.syncArchivedDonorStatus=function(){if(!document.getElementById("plannerView")?.classList.contains("hidden"))simplifySelect()};
+  function replaceRestore(){window.restore=function(id){const d=allDonors().find(x=>String(x.id)===String(id));if(!d)return;holdRestoredCase(d);d.status="active";d.archivedAt=null;persist();try{if(typeof renderArchive==="function")renderArchive()}catch{};try{renderSimpleBoard()}catch{}}}
+  function replaceUpdateStatus(){window.updateStatus=function(){let d=null;try{d=typeof cur==="function"?cur():null}catch{};if(!d)return;const el=document.getElementById("statusSummary"),s=document.getElementById("status")?.value||d.status;if(!el)return;el.className="status "+(s==="archived"?"complete":s==="pending"?"pending":s==="complete"?"complete":"active");el.innerHTML=s==="archived"?"<strong>ARCHIVED</strong><br>Case is in the archive.":s==="pending"?"<strong>PENDING</strong><br>Potential donor under review.":s==="complete"?"<strong>COMPLETE</strong><br>Recovery complete. Archive after transport to the funeral home.":"<strong>ACTIVE</strong><br>Donor case is active."}}
   function install(){if(installed)return true;if(typeof window.renderBoard!=="function"||!document.getElementById("status"))return false;
     ensureActiveFilterAnchor();
     try{filters.active=filters.active!==false}catch{}
@@ -188,6 +190,7 @@
       // Capture the previous status before the base form snapshots its selection.
       if(event.target.id==="status"&&typeof cur==="function"){
         const d=cur();if(!d)return;
+        if(d.status==="archived"&&event.target.value==="active"){holdRestoredCase(d);d.archivedAt=null;}
         if(event.target.value==="complete")setCompleted(d.id,true);
         else if(d.status==="complete"){d.completedAt=null;delete d.statusBeforeComplete;}
       }

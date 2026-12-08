@@ -373,6 +373,49 @@
       else console.error("Approval listener error",err);
     });
   }
+  // Only archive confirmed non-organ active cases with a valid recorded TOD.
+  const AUTO_ARCHIVE_AGE_MS=24*60*60*1000;
+  function shouldAutoArchive(d,now){
+    if(!d||d.status!=="active"||d.organDonor!=="no"||d.cla?.enabled)return false;
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(d.deathDate||"")||!/^\d{3,4}$/.test(String(d.tod||"")))return false;
+    const death=parseTod(d.deathDate,d.tod);
+    if(!(death instanceof Date)||!Number.isFinite(death.getTime()))return false;
+    const [y,m,day]=d.deathDate.split("-").map(Number);
+    const clock=String(d.tod).padStart(4,"0");
+    if(death.getFullYear()!==y||death.getMonth()+1!==m||death.getDate()!==day||
+       death.getHours()!==Number(clock.slice(0,2))||death.getMinutes()!==Number(clock.slice(2)))return false;
+    const restoredUntil=Date.parse(d.autoArchiveHoldUntil||"");
+    if(Number.isFinite(restoredUntil)&&now<restoredUntil)return false;
+    return now-death.getTime()>=AUTO_ARCHIVE_AGE_MS;
+  }
+  let autoArchiveRunning=false;
+  async function sweepAutoArchive(){
+    if(autoArchiveRunning||!cloudReady||cloudApplying||!cloudAuth?.currentUser||navigator.onLine===false)return;
+    autoArchiveRunning=true;
+    const session=cloudSession,uid=cloudAuth.currentUser.uid;
+    const current=()=>session===cloudSession&&cloudReady&&cloudAuth.currentUser?.uid===uid;
+    try{
+      const now=Date.now(),stamp=new Date(now).toISOString();
+      const candidates=donors.filter(d=>shouldAutoArchive(d,now)&&cloudKnown.get(d.id)===donorJson(d));
+      for(const d of candidates){
+        if(!current())break;
+        // Defer a case being edited in this browser until it returns to the board.
+        if(typeof cur==="function"&&cur()?.id===d.id&&!document.getElementById("plannerView")?.classList.contains("hidden"))continue;
+        if(cloudKnown.get(d.id)!==donorJson(d))continue;
+        const ref=cloudDb.collection("donors").doc(d.id);
+        await cloudDb.runTransaction(async tx=>{
+          const snap=await tx.get(ref);
+          if(!current()||!snap.exists||!shouldAutoArchive(snap.data(),now))return;
+          // Recheck the current server record and update only archive fields.
+          tx.update(ref,{status:"archived",archivedAt:stamp,autoArchivedAt:stamp});
+        });
+      }
+    }catch(err){console.warn("Automatic archive check failed; will retry",err)}
+    finally{autoArchiveRunning=false}
+  }
+  setInterval(sweepAutoArchive,30000);
+  window.addEventListener("online",sweepAutoArchive);
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden)sweepAutoArchive()});
   function scheduleCloudDonorSync(){if(!cloudReady||cloudApplying)return;clearTimeout(cloudSyncTimer);cloudSyncTimer=setTimeout(cloudSyncNow,650)}
   async function cloudSyncNow(){
     if(!cloudReady||cloudApplying||!cloudDb)return;
@@ -388,8 +431,10 @@
       const incoming=new Map();snap.forEach(doc=>incoming.set(doc.id,{...doc.data(),id:doc.id}));
       const merged=new Map(donors.map(d=>[d.id,d]));for(const [id,d] of incoming)merged.set(id,d);for(const id of [...merged.keys()])if(!incoming.has(id)&&cloudKnown.has(id))merged.delete(id);
       donors=[...merged.values()];cloudKnown=new Map(donors.filter(d=>incoming.has(d.id)).map(d=>[d.id,donorJson(d)]));localStorage.setItem(APPKEY,JSON.stringify(donors));
+      if(typeof cur==="function"&&cur()?.status==="archived"&&cur()?.autoArchivedAt){window.syncArchivedDonorStatus?.();}
       if(typeof homeView!=="undefined"&&!homeView.classList.contains("hidden"))renderBoard();if(typeof archiveView!=="undefined"&&!archiveView.classList.contains("hidden"))renderArchive();
     }finally{cloudApplying=false}
+    sweepAutoArchive();
   }
   async function startCloudDonorSync(user){
     stopCloudListeners();cloudReady=false;cloudKnown.clear();cloudStatusText("CLOUD: CONNECTING");
@@ -403,7 +448,7 @@
       donors=[];cloudKnown.clear();refreshed.forEach(doc=>{const d={...doc.data(),id:doc.id};donors.push(d);cloudKnown.set(d.id,donorJson(d))});
       localStorage.setItem(APPKEY,JSON.stringify(donors));cloudReady=true;cloudStatusText("CLOUD: SYNCED","ok");document.getElementById("cloudAuthGate").classList.add("hidden");
       const out=document.getElementById("cloudSignOutBtn");if(out)out.style.display="inline-block";const ab=document.getElementById("cloudAdminBtn");if(ab)ab.style.display=isAdminUser(user)?"inline-block":"none";
-      renderBoard();watchCloudApproval(user);cloudUnsub=cloudDb.collection("donors").onSnapshot(snap=>{if(current())applyCloudSnapshot(snap)},err=>{
+      renderBoard();sweepAutoArchive();watchCloudApproval(user);cloudUnsub=cloudDb.collection("donors").onSnapshot(snap=>{if(current())applyCloudSnapshot(snap)},err=>{
         if(!current())return;
         console.error("Cloud listener error",err);
         if(String(err&&err.code||"").includes("permission-denied")&&!isAdminUser(user))endRevokedSession();
