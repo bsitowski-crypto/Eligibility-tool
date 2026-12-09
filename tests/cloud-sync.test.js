@@ -5,11 +5,11 @@ const fs=require('node:fs'),vm=require('node:vm');
 function snapshot(rows){return {forEach(fn){rows.forEach(row=>fn({id:row.id,data:()=>row}));}};}
 function harness(){
   const nodes=new Map(),writes=[],reads=[],listeners=[],storage=new Map();
-  const document={getElementById(id){if(!nodes.has(id))nodes.set(id,{style:{},classList:{add(){},remove(){}},textContent:''});return nodes.get(id);}};
+  const document={addEventListener(){},getElementById(id){if(!nodes.has(id))nodes.set(id,{style:{},classList:{add(){},remove(){}},textContent:''});return nodes.get(id);}};
   let response=Promise.resolve(snapshot([]));
   const auth={currentUser:{uid:'admin',email:'bsitowski@gmail.com'}};
   const db={collection(){return {get(options){reads.push(options);return response;},doc(){return {set(data){writes.push(data);}};},onSnapshot(cb,error){listeners.push({cb,error});return ()=>{};}};}};
-  const context={document,window:{},navigator:{onLine:true},donors:[{id:'deleted',name:'Synthetic cached case'}],APPKEY:'donors',localStorage:{setItem(k,v){storage.set(k,v);}},renderBoard(){},save(){},init(){},clearTimeout(){},setTimeout(){},console:{error(){},warn(){}}};
+  const context={document,window:{addEventListener(){}},navigator:{onLine:true},donors:[{id:'deleted',name:'Synthetic cached case'}],APPKEY:'donors',localStorage:{setItem(k,v){storage.set(k,v);}},renderBoard(){},save(){},init(){},clearTimeout(){},setTimeout(){},setInterval(){},console:{error(){},warn(){}}};
   const source=fs.readFileSync(require.resolve('../cloud-sync.js'),'utf8').replace('  const originalSave=save;',`  window.testSync={startCloudDonorSync,stopCloudListeners,handleAuthenticatedUser,setup(a,d){cloudAuth=a;cloudDb=d;},state(){return {ready:cloudReady,donors};}};\n  const originalSave=save;`);
   vm.runInNewContext(source,context);const api=context.window.testSync;api.setup(auth,db);
   return {api,auth,db,writes,reads,listeners,storage,context,respond(p){response=p;}};
