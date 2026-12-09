@@ -373,19 +373,29 @@
       else console.error("Approval listener error",err);
     });
   }
-  // Only archive confirmed non-organ active cases with a valid recorded TOD.
+  // Archive confirmed non-organ active cases 24h after TOD, or 30h after
+  // creation if TOD is blank. The existing makeDonor() ID encodes Date.now()
+  // as 13 digits followed by up to four random base-36 characters.
   const AUTO_ARCHIVE_AGE_MS=24*60*60*1000;
+  const AUTO_ARCHIVE_NO_TOD_AGE_MS=30*60*60*1000;
   function shouldAutoArchive(d,now){
     if(!d||d.status!=="active"||d.organDonor!=="no"||d.cla?.enabled)return false;
-    if(!/^\d{4}-\d{2}-\d{2}$/.test(d.deathDate||"")||!/^\d{3,4}$/.test(String(d.tod||"")))return false;
+    const restoredUntil=Date.parse(d.autoArchiveHoldUntil||"");
+    if(Number.isFinite(restoredUntil)&&now<restoredUntil)return false;
+    if(d.tod==null||String(d.tod).trim()===""){
+      const match=/^d(\d{13})[a-z0-9]{0,4}$/.exec(String(d.id||""));
+      if(!match)return false;
+      const created=Number(match[1]);
+      return Number.isFinite(created)&&created>=1000000000000&&now-created>=AUTO_ARCHIVE_NO_TOD_AGE_MS;
+    }
+    // Malformed but nonblank TOD is not an absent TOD; leave it for correction.
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(d.deathDate||"")||!/^\d{3,4}$/.test(String(d.tod)))return false;
     const death=parseTod(d.deathDate,d.tod);
     if(!(death instanceof Date)||!Number.isFinite(death.getTime()))return false;
     const [y,m,day]=d.deathDate.split("-").map(Number);
     const clock=String(d.tod).padStart(4,"0");
     if(death.getFullYear()!==y||death.getMonth()+1!==m||death.getDate()!==day||
        death.getHours()!==Number(clock.slice(0,2))||death.getMinutes()!==Number(clock.slice(2)))return false;
-    const restoredUntil=Date.parse(d.autoArchiveHoldUntil||"");
-    if(Number.isFinite(restoredUntil)&&now<restoredUntil)return false;
     return now-death.getTime()>=AUTO_ARCHIVE_AGE_MS;
   }
   let autoArchiveRunning=false;
@@ -405,7 +415,7 @@
         const ref=cloudDb.collection("donors").doc(d.id);
         await cloudDb.runTransaction(async tx=>{
           const snap=await tx.get(ref);
-          if(!current()||!snap.exists||!shouldAutoArchive(snap.data(),now))return;
+          if(!current()||!snap.exists||!shouldAutoArchive({...snap.data(),id:d.id},now))return;
           // Recheck the current server record and update only archive fields.
           tx.update(ref,{status:"archived",archivedAt:stamp,autoArchivedAt:stamp});
         });
